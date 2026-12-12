@@ -18,7 +18,6 @@ export default function DashboardPage() {
     tasks,
     goals,
     habits,
-    events,
     settings,
     getStats,
     toggleTaskStatus,
@@ -29,11 +28,6 @@ export default function DashboardPage() {
 
   const openTasks = tasks.filter((t) => t.status !== "done").slice(0, 5);
   const activeGoals = goals.filter((g) => g.status === "active").slice(0, 3);
-  const upcoming = events
-    .filter((e) => new Date(e.start) >= new Date(new Date().setHours(0, 0, 0, 0)))
-    .sort((a, b) => new Date(a.start).getTime() - new Date(b.start).getTime())
-    .slice(0, 4);
-
   return (
     <div className="space-y-8 animate-fade-in">
       <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
@@ -97,7 +91,7 @@ export default function DashboardPage() {
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="lg:col-span-2 space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="text-lg font-semibold">Today's focus</h2>
+            <h2 className="text-lg font-semibold">Today&apos;s focus</h2>
             <Link href="/tasks" className="text-sm font-medium text-indigo-600 hover:underline dark:text-indigo-400">View all</Link>
           </div>
           <div className="space-y-2">

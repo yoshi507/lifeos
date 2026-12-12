@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { useLifeStore } from "@/store/useLifeStore";
 import { Plus, Trash2, Bell, BellOff } from "lucide-react";
 import { format } from "date-fns";
@@ -21,15 +21,21 @@ export default function RemindersPage() {
   const [message, setMessage] = useState("");
   const [datetime, setDatetime] = useState("");
   const [repeat, setRepeat] = useState<ReminderRepeat>("none");
-  const [perm, setPerm] = useState<NotificationPermission | "unsupported">("default");
-
-  useEffect(() => {
-    if (typeof window === "undefined" || !("Notification" in window)) {
-      setPerm("unsupported");
-      return;
-    }
-    setPerm(Notification.permission);
-  }, []);
+  // Notification.permission is external browser state: read it via
+  // useSyncExternalStore (server snapshot "default" avoids hydration drift).
+  const [permOverride, setPermOverride] = useState<
+    NotificationPermission | "unsupported" | null
+  >(null);
+  const browserPerm = useSyncExternalStore(
+    () => () => {},
+    () =>
+      "Notification" in window
+        ? Notification.permission
+        : ("unsupported" as const),
+    () => "default" as const
+  );
+  const perm = permOverride ?? browserPerm;
+  const setPerm = setPermOverride;
 
   const requestPermission = async () => {
     if (!("Notification" in window)) return;

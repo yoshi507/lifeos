@@ -251,7 +251,7 @@ export async function processAIMessage(
     lower.includes("create event") ||
     lower.includes("meeting")
   ) {
-    let title = message
+    const title = message
       .replace(/.*(schedule|add|create)\s+(an?\s+)?(event|meeting)[:\s]*/i, "")
       .trim() || "New event";
     const start = parseDateMention(message) || new Date().toISOString();

@@ -49,7 +49,7 @@ export default function AIPage() {
         content: reply,
         actions: actions.length > 0 ? actions : undefined,
       });
-    } catch (e) {
+    } catch {
       addChatMessage({
         role: "assistant",
         content: "Sorry, something went wrong. Please try again.",

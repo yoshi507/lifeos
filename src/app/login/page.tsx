@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { supabase } from "@/lib/supabase/client";
+import { supabase, isSupabaseConfigured } from "@/lib/supabase/client";
 import { Sparkles, Loader2 } from "lucide-react";
 
 export default function LoginPage() {
@@ -15,6 +15,10 @@ export default function LoginPage() {
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!supabase) {
+      setError("Cloud sign-in is not configured on this deployment. LifeOS is running in local-only mode.");
+      return;
+    }
     setLoading(true);
     setError("");
 
@@ -45,6 +49,13 @@ export default function LoginPage() {
         </div>
 
         <form onSubmit={handleLogin} className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
+          {!isSupabaseConfigured && (
+            <div className="mb-4 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
+              Cloud sync is not configured on this deployment, so LifeOS is in
+              local-only mode. <Link href="/" className="font-medium underline">Open LifeOS</Link> — your
+              data stays on this device; use Settings → Backup to export it.
+            </div>
+          )}
           {error && (
             <div className="mb-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-400">
               {error}

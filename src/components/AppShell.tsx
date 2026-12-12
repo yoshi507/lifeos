@@ -7,6 +7,7 @@ import { Header } from "./Header";
 import { Onboarding } from "./Onboarding";
 import { useLifeStore } from "@/store/useLifeStore";
 import { useAuth } from "@/hooks/useAuth";
+import { SyncManager } from "./SyncManager";
 import { Loader2 } from "lucide-react";
 
 const publicRoutes = ["/login", "/signup", "/forgot-password"];
@@ -14,21 +15,25 @@ const publicRoutes = ["/login", "/signup", "/forgot-password"];
 export function AppShell({ children }: { children: ReactNode }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const onboardingComplete = useLifeStore((s) => s.settings.onboardingComplete);
-  const { user, loading } = useAuth();
+  const { user, loading, isSupabaseConfigured } = useAuth();
   const pathname = usePathname();
   const router = useRouter();
 
   const isPublic = publicRoutes.includes(pathname);
 
+  // Without Supabase env vars the app runs local-only: no login wall,
+  // data stays in localStorage with backup export/import in Settings.
+  const localOnly = !isSupabaseConfigured;
+
   useEffect(() => {
-    if (loading) return;
+    if (loading || localOnly) return;
     if (!user && !isPublic) {
       router.replace("/login");
     }
     if (user && isPublic) {
       router.replace("/");
     }
-  }, [user, loading, isPublic, router]);
+  }, [user, loading, isPublic, router, localOnly]);
 
   if (loading) {
     return (
@@ -42,7 +47,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     return <>{children}</>;
   }
 
-  if (!user) {
+  if (!user && !localOnly) {
     return (
       <div className="flex h-screen items-center justify-center bg-zinc-50 dark:bg-zinc-950">
         <Loader2 className="h-8 w-8 animate-spin text-indigo-600" />
@@ -52,6 +57,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex h-screen overflow-hidden bg-zinc-50 dark:bg-zinc-950">
+      <SyncManager />
       <div className="hidden lg:block">
         <Sidebar />
       </div>

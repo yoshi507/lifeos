@@ -6,6 +6,7 @@ export interface TaskList {
   name: string;
   color?: string;
   createdAt: string;
+  updatedAt?: string;
 }
 
 export interface Task {
@@ -30,6 +31,8 @@ export interface CalendarEvent {
   end: string;
   allDay: boolean;
   color?: string;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface Note {
@@ -48,6 +51,7 @@ export interface Goal {
   progress: number;
   targetDate?: string;
   createdAt: string;
+  updatedAt?: string;
   status: "active" | "completed" | "paused";
 }
 
@@ -61,6 +65,7 @@ export interface Habit {
   completedDates: string[];
   color?: string;
   createdAt: string;
+  updatedAt?: string;
 }
 
 export type ReminderRepeat = "none" | "daily" | "weekly" | "weekdays" | "monthly";
@@ -74,6 +79,7 @@ export interface Reminder {
   enabled: boolean;
   lastFired?: string;
   createdAt: string;
+  updatedAt?: string;
 }
 
 export interface NotificationItem {
@@ -120,4 +126,20 @@ export interface ChatMessage {
   content: string;
   timestamp: string;
   actions?: AIAction[];
+}
+
+/** A deletion marker, kept so sync/import merges don't resurrect deleted items. */
+export type TombstoneKind =
+  | "tasks"
+  | "events"
+  | "notes"
+  | "goals"
+  | "habits"
+  | "lists"
+  | "reminders";
+
+export interface Tombstone {
+  id: string;
+  kind: TombstoneKind;
+  deletedAt: string;
 }

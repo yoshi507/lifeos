@@ -18,7 +18,10 @@ import type {
   TaskList,
   Reminder,
   ReminderRepeat,
+  Tombstone,
+  TombstoneKind,
 } from "@/types";
+import type { LifeData } from "@/lib/backup";
 
 interface LifeState {
   tasks: Task[];
@@ -30,8 +33,15 @@ interface LifeState {
   reminders: Reminder[];
   notifications: NotificationItem[];
   settings: UserSettings;
+  settingsUpdatedAt: string;
   chatMessages: ChatMessage[];
+  deletedIds: Tombstone[];
   searchQuery: string;
+
+  /** Snapshot of all persistable data (backup export / sync). */
+  getLifeData: () => LifeData;
+  /** Replace all persistable data (backup import / sync merge result). */
+  replaceData: (data: LifeData) => void;
 
   addTask: (task: Omit<Task, "id" | "createdAt" | "updatedAt">) => void;
   updateTask: (id: string, data: Partial<Task>) => void;
@@ -89,6 +99,16 @@ interface LifeState {
 const now = () => new Date().toISOString();
 const today = () => new Date().toISOString().slice(0, 10);
 
+/** Record a deletion so sync/backup merges don't resurrect the item. */
+const tombstone = (
+  deletedIds: Tombstone[],
+  kind: TombstoneKind,
+  id: string
+): Tombstone[] => [
+  ...deletedIds.filter((t) => !(t.kind === kind && t.id === id)),
+  { id, kind, deletedAt: now() },
+];
+
 export const useLifeStore = create<LifeState>()(
   persist(
     (set, get) => ({
@@ -108,6 +128,8 @@ export const useLifeStore = create<LifeState>()(
         aiEnabled: true,
         onboardingComplete: false,
       },
+      settingsUpdatedAt: new Date(0).toISOString(),
+      deletedIds: [],
       chatMessages: [
         {
           id: uuidv4(),
@@ -141,7 +163,10 @@ export const useLifeStore = create<LifeState>()(
         })),
 
       deleteTask: (id) =>
-        set((s) => ({ tasks: s.tasks.filter((t) => t.id !== id) })),
+        set((s) => ({
+          tasks: s.tasks.filter((t) => t.id !== id),
+          deletedIds: tombstone(s.deletedIds, "tasks", id),
+        })),
 
       toggleTaskStatus: (id) =>
         set((s) => ({
@@ -159,16 +184,24 @@ export const useLifeStore = create<LifeState>()(
 
       addEvent: (event) =>
         set((s) => ({
-          events: [{ ...event, id: uuidv4() }, ...s.events],
+          events: [
+            { ...event, id: uuidv4(), createdAt: now(), updatedAt: now() },
+            ...s.events,
+          ],
         })),
 
       updateEvent: (id, data) =>
         set((s) => ({
-          events: s.events.map((e) => (e.id === id ? { ...e, ...data } : e)),
+          events: s.events.map((e) =>
+            e.id === id ? { ...e, ...data, updatedAt: now() } : e
+          ),
         })),
 
       deleteEvent: (id) =>
-        set((s) => ({ events: s.events.filter((e) => e.id !== id) })),
+        set((s) => ({
+          events: s.events.filter((e) => e.id !== id),
+          deletedIds: tombstone(s.deletedIds, "events", id),
+        })),
 
       addNote: (note) =>
         set((s) => ({
@@ -192,7 +225,10 @@ export const useLifeStore = create<LifeState>()(
         })),
 
       deleteNote: (id) =>
-        set((s) => ({ notes: s.notes.filter((n) => n.id !== id) })),
+        set((s) => ({
+          notes: s.notes.filter((n) => n.id !== id),
+          deletedIds: tombstone(s.deletedIds, "notes", id),
+        })),
 
       addGoal: (goal) =>
         set((s) => ({
@@ -201,6 +237,7 @@ export const useLifeStore = create<LifeState>()(
               ...goal,
               id: uuidv4(),
               createdAt: now(),
+              updatedAt: now(),
               progress: goal.progress ?? 0,
               status: goal.status ?? "active",
             },
@@ -210,11 +247,16 @@ export const useLifeStore = create<LifeState>()(
 
       updateGoal: (id, data) =>
         set((s) => ({
-          goals: s.goals.map((g) => (g.id === id ? { ...g, ...data } : g)),
+          goals: s.goals.map((g) =>
+            g.id === id ? { ...g, ...data, updatedAt: now() } : g
+          ),
         })),
 
       deleteGoal: (id) =>
-        set((s) => ({ goals: s.goals.filter((g) => g.id !== id) })),
+        set((s) => ({
+          goals: s.goals.filter((g) => g.id !== id),
+          deletedIds: tombstone(s.deletedIds, "goals", id),
+        })),
 
       addHabit: (habit) =>
         set((s) => ({
@@ -223,6 +265,7 @@ export const useLifeStore = create<LifeState>()(
               ...habit,
               id: uuidv4(),
               createdAt: now(),
+              updatedAt: now(),
               streak: 0,
               bestStreak: 0,
               completedDates: [],
@@ -236,12 +279,12 @@ export const useLifeStore = create<LifeState>()(
           habits: s.habits.map((h) => {
             if (h.id !== id) return h;
             const has = h.completedDates.includes(date);
-            let completedDates = has
+            const completedDates = has
               ? h.completedDates.filter((d) => d !== date)
               : [...h.completedDates, date];
             let streak = 0;
             const sorted = [...completedDates].sort().reverse();
-            let d = new Date();
+            const d = new Date();
             for (const cd of sorted) {
               const expected = d.toISOString().slice(0, 10);
               if (cd === expected) {
@@ -251,6 +294,7 @@ export const useLifeStore = create<LifeState>()(
             }
             return {
               ...h,
+              updatedAt: now(),
               completedDates,
               streak,
               bestStreak: Math.max(h.bestStreak, streak),
@@ -259,38 +303,55 @@ export const useLifeStore = create<LifeState>()(
         })),
 
       deleteHabit: (id) =>
-        set((s) => ({ habits: s.habits.filter((h) => h.id !== id) })),
+        set((s) => ({
+          habits: s.habits.filter((h) => h.id !== id),
+          deletedIds: tombstone(s.deletedIds, "habits", id),
+        })),
 
       addList: (name, color) =>
         set((s) => ({
-          lists: [{ id: uuidv4(), name, color, createdAt: now() }, ...s.lists],
+          lists: [
+            { id: uuidv4(), name, color, createdAt: now(), updatedAt: now() },
+            ...s.lists,
+          ],
         })),
 
       updateList: (id, data) =>
         set((s) => ({
-          lists: s.lists.map((l) => (l.id === id ? { ...l, ...data } : l)),
+          lists: s.lists.map((l) =>
+            l.id === id ? { ...l, ...data, updatedAt: now() } : l
+          ),
         })),
 
       deleteList: (id) =>
         set((s) => ({
           lists: s.lists.filter((l) => l.id !== id),
+          deletedIds: tombstone(s.deletedIds, "lists", id),
           tasks: s.tasks.map((t) =>
-            t.listId === id ? { ...t, listId: undefined } : t
+            t.listId === id ? { ...t, listId: undefined, updatedAt: now() } : t
           ),
         })),
 
       addReminder: (r) =>
         set((s) => ({
-          reminders: [{ ...r, id: uuidv4(), createdAt: now() }, ...s.reminders],
+          reminders: [
+            { ...r, id: uuidv4(), createdAt: now(), updatedAt: now() },
+            ...s.reminders,
+          ],
         })),
 
       updateReminder: (id, data) =>
         set((s) => ({
-          reminders: s.reminders.map((r) => (r.id === id ? { ...r, ...data } : r)),
+          reminders: s.reminders.map((r) =>
+            r.id === id ? { ...r, ...data, updatedAt: now() } : r
+          ),
         })),
 
       deleteReminder: (id) =>
-        set((s) => ({ reminders: s.reminders.filter((r) => r.id !== id) })),
+        set((s) => ({
+          reminders: s.reminders.filter((r) => r.id !== id),
+          deletedIds: tombstone(s.deletedIds, "reminders", id),
+        })),
 
       markReminderFired: (id, nextDatetime) =>
         set((s) => ({
@@ -323,11 +384,15 @@ export const useLifeStore = create<LifeState>()(
       clearNotifications: () => set({ notifications: [] }),
 
       updateSettings: (data) =>
-        set((s) => ({ settings: { ...s.settings, ...data } })),
+        set((s) => ({
+          settings: { ...s.settings, ...data },
+          settingsUpdatedAt: now(),
+        })),
 
       completeOnboarding: () =>
         set((s) => ({
           settings: { ...s.settings, onboardingComplete: true },
+          settingsUpdatedAt: now(),
         })),
 
       addChatMessage: (msg) =>
@@ -421,6 +486,40 @@ export const useLifeStore = create<LifeState>()(
         });
       },
 
+      getLifeData: () => {
+        const s = get();
+        return {
+          tasks: s.tasks,
+          events: s.events,
+          notes: s.notes,
+          goals: s.goals,
+          habits: s.habits,
+          lists: s.lists,
+          reminders: s.reminders,
+          notifications: s.notifications,
+          settings: s.settings,
+          settingsUpdatedAt: s.settingsUpdatedAt,
+          chatMessages: s.chatMessages,
+          deletedIds: s.deletedIds,
+        };
+      },
+
+      replaceData: (data) =>
+        set({
+          tasks: data.tasks,
+          events: data.events,
+          notes: data.notes,
+          goals: data.goals,
+          habits: data.habits,
+          lists: data.lists,
+          reminders: data.reminders,
+          notifications: data.notifications,
+          settings: data.settings,
+          settingsUpdatedAt: data.settingsUpdatedAt,
+          chatMessages: data.chatMessages,
+          deletedIds: data.deletedIds,
+        }),
+
       getStats: () => {
         const s = get();
         const weekAgo = Date.now() - 7 * 86400000;
@@ -452,6 +551,8 @@ export const useLifeStore = create<LifeState>()(
         reminders: state.reminders,
         notifications: state.notifications,
         settings: state.settings,
+        settingsUpdatedAt: state.settingsUpdatedAt,
+        deletedIds: state.deletedIds,
         chatMessages: state.chatMessages.slice(-50),
       }),
     }
