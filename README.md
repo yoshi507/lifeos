@@ -34,6 +34,8 @@ npm run dev
 
 Open http://localhost:3000
 
+**Linux ARM / Raspberry Pi:** supported — LifeOS is a web app (architecture-independent in the browser), and self-hosting works on arm64 too (e.g. a Raspberry Pi running 64-bit Raspberry Pi OS) with arm64 Node.js: `npm install` picks the linux-arm64 builds of Next.js's native dependencies automatically. No x86-only binary is shipped.
+
 Without Supabase env vars the app runs in **local-only mode**: no login wall,
 data stays in your browser, and Settings → Backup can export/import it.
 
